@@ -71,8 +71,14 @@ The 60 fps-only builds are on the [STUN60 Releases page](https://github.com/Horn
 
 ## Screenshots
 
-**Video:** [original (20 fps) vs HD60, side by side](docs/stun_hd60-vs-original.mp4) (20 s, level 1, 2.6 MB).
+**Video:**
+
+https://github.com/user-attachments/assets/2db9f931-c184-4d2d-aae1-1cf8e1b22c7b
+
+
 The two runs start together but drift slightly apart, because the original slows down in busy scenes.
+
+
 
 Original 512x240 picture (left, scaled up with plain pixel doubling) next to HD60 (right), same frame of the same run.
 
