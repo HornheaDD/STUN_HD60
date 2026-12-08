@@ -69,6 +69,22 @@ The 60 fps-only builds are on the [STUN60 Releases page](https://github.com/Horn
 
 **No ROMs are included.** You need your own MAME 0.285 `stunrun.zip` (parent set).
 
+## Screenshots
+
+Original 512x240 picture (left, scaled up with plain pixel doubling) next to HD60 (right), same frame of the same run.
+
+![Level 1, farmland](docs/screenshots/farmland.jpg)
+![Tunnel](docs/screenshots/tunnel.jpg)
+![Night city](docs/screenshots/city.jpg)
+![Canyon, wireframe boost](docs/screenshots/canyon.jpg)
+
+Close-ups at full size (1536x1200): anti-aliased polygons, wireframe lines and the Real-ESRGAN skyline; the title screen;
+the course map with its xBR-smoothed text.
+
+![Close-up: canyon](docs/screenshots/zoom-canyon.jpg)
+![Close-up: title screen](docs/screenshots/zoom-title.jpg)
+![Close-up: course map](docs/screenshots/zoom-map.jpg)
+
 ## How it works (short version)
 
 * `stunrun-interp60.lua` watches the 68010 main CPU hand each per-tick camera/object job to the ADSP. After the real job,
