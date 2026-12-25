@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <istream>
+#include <streambuf>
 #include <fstream>
 #include <condition_variable>
 #include <memory>
@@ -18,6 +20,7 @@
 #include <unordered_map>
 #include <vector>
 #include <zlib.h>
+#include "inside.h"
 #include "hd.h"
 extern "C" u32 gsp_mem_r(Gsp *, u32);
 struct rgb_t { uint32_t v; rgb_t(uint32_t x = 0) : v(x) {} rgb_t(int a, int r, int g, int b) : v(uint32_t(a) << 24 | r << 16 | g << 8 | b) {} operator uint32_t() const { return v; }
@@ -79,9 +82,8 @@ static std::vector<uint8_t> s60_used_pens(const std::vector<uint8_t> &pens)
 }
 // HD pack file: "S60BG04", key, w, h, SX, SY, the reference palette, then (zlib) the HD image as planes: red, green,
 // blue, pen. "S60BG03" (older, uncompressed: ARGB words, then pens) is still read; the builder rewrites those as 04.
-bool s60_read_bg(const std::filesystem::path &path, int want_sx, int want_sy, uint32_t &key, s60hd_bg &bg, bool *old = nullptr)
+bool s60_read_bg(std::istream &f, int want_sx, int want_sy, uint32_t &key, s60hd_bg &bg, bool *old = nullptr)
 {
-	std::ifstream f(path, std::ios::binary);
 	char magic[8]; uint16_t w, h, sx, sy;
 	if (!f.read(magic, 8)) return false;
 	const bool v3 = !std::memcmp(magic, "S60BG03", 8), v4 = !std::memcmp(magic, "S60BG04", 8);
@@ -1081,9 +1083,12 @@ void hd_on_blit(Gsp *g) {
 	auto w = [g] (uint32_t a) { return gsp_mem_r(g, a); }; s60hd_blit b; b.x = int16_t(w(a5)); b.y = int16_t(w(a5 + 16)); b.flags = w(a5 + 32); b.addr = w(a5 + 48) << 16 | w(a5 + 64); b.w = b.h = 0; b.key = 0; r->cur.push_back(b); }
 void hd_on_drawn(Gsp *g) { if (Rec *r = g->rec ? ((HdRec *)g->rec)->r : nullptr) r->pending = parse_list(g, r->cur); }
 void hd_on_flip(Gsp *g) { Rec *r = g->rec ? ((HdRec *)g->rec)->r : nullptr; if (r && r->pending) { r->shown = std::move(r->pending); r->pending.reset(); } }
+struct MemBuf : std::streambuf { MemBuf(const uint8_t *p, size_t n) { char *c = (char *)p; setg(c, c, c + n); } };
 int hd_init(const char *dir, int sx, int sy) {
 	for (Hd &v : V) { v.m_hd_sx = sx; v.m_hd_sy = sy; v.m_hd_threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 1, 4); v.pic.allocate(512 * sx, 240 * sy); } int n = 0; std::error_code ec;
-	for (const auto &e : std::filesystem::directory_iterator(dir, ec)) { if (e.path().extension() != ".s60bg") continue; uint32_t key; s60hd_bg bg; if (s60_read_bg(e.path(), sx, sy, key, bg)) { H.hd_add_bg(key, std::move(bg)); n++; } }
+	if (!dir[0]) for (size_t at = 0; at + 4 <= inside_pack_n; ) { uint32_t len; memcpy(&len, inside_pack + at, 4); at += 4; if (len > inside_pack_n - at) break; MemBuf m(inside_pack + at, len); std::istream f(&m); at += len; uint32_t key; s60hd_bg bg; if (s60_read_bg(f, sx, sy, key, bg)) { H.hd_add_bg(key, std::move(bg)); n++; } }
+	if (dir[0])
+	for (const auto &e : std::filesystem::directory_iterator(dir, ec)) { if (e.path().extension() != ".s60bg") continue; uint32_t key; s60hd_bg bg; std::ifstream f(e.path(), std::ios::binary); if (s60_read_bg(f, sx, sy, key, bg)) { H.hd_add_bg(key, std::move(bg)); n++; } }
 	return n; }
 static bool wide;                                  // the frame being drawn has side strips
 // A side view only needs its strip: it is drawn as a picture of just SIDE_N columns (the right one moved to column 0 first).

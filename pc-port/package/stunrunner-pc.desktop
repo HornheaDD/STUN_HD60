@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=S.T.U.N. Runner
+Comment=S.T.U.N. Runner PC port
+Exec=stunrunner
+Icon=stunrunner-pc
+Terminal=false
+Categories=Game;ArcadeGame;

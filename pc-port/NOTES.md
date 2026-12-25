@@ -99,6 +99,12 @@ Goal: standalone PC game. User's decision (2026-12-23): translate the original c
 - tools/test_rom.sh: start without ROM, with a wrong file, with the right one, second start.
 - Published as folder pc-port of STUN_HD60 (copy of the files git sees here; src/gen, private and build stay out).
 
+## Single-file copies DONE (2026-12-24): tools/build_all.sh
+- Makes build/private-copy: Windows .exe, AppImage, plain Linux program, each one file with the ROM and HD pictures inside (src/inside.c, #embed). PRIVATE: they hold ROM data, never publish.
+- Needs build/deps (not in git): win/ and lin/ = static SDL 3.4.22 + zlib 1.4 objects; glibc/ = Debian 11 libc6 + libc6-dev (absolute links made relative); gccgen/ = plain Arch gcc 16.2.1 (its libstdc++.a runs on all x86-64; CachyOS's needs AVX2). src/old_linux.c answers the newer C library names. Result needs glibc 2.30.
+- Checked: pictures of Windows (Wine) and Ubuntu 20.04 (bwrap) identical to the native build; all hold 60.20 fps; CRT look on Windows needs OpenGL, without it Direct3D without the look.
+- A program linked with the MinGW runtime needs Windows 10 or newer. The user tried the copies: "worked great" (2026-12-24).
+
 ## Next
 1. HD pack builder; Windows build.
 

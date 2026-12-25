@@ -1,4 +1,5 @@
 #include "rom.h"
+#include "inside.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +26,7 @@ static uint8_t *read_file(const char *path, size_t *n) {
 	if (k > 0 && k <= 256 << 20 && !fseek(f, 0, SEEK_SET) && (z = malloc(k)) && fread(z, 1, k, f) != (size_t)k) { free(z); z = NULL; } fclose(f); *n = z ? k : 0; return z; }
 int rom_load(const char *path, Rom *r, char *err, size_t errlen) {
 	static uint8_t buf[SIZE]; char p[1300]; size_t n; uint8_t *z = NULL; int got[PARTS] = { 0 }, bad = 0;
-	snprintf(p, sizeof p, "%s/stunrun.zip", path); z = read_file(p, &n); if (!z) z = read_file(path, &n);
+	snprintf(p, sizeof p, "%s/stunrun.zip", path); z = NULL; if (!path[0] && inside_rom_n && (z = malloc(n = inside_rom_n))) memcpy(z, inside_rom, n); if (!z) z = read_file(p, &n); if (!z) z = read_file(path, &n);
 	if (!z) { snprintf(err, errlen, "stunrun.zip was not found."); return 1; }
 	size_t e = 0; for (size_t i = n >= 22 ? n - 21 : 0, low = n > 22 + 65535 ? n - 22 - 65535 : 0; i-- > low; ) if (le(z + i, 4) == 0x06054b50) { e = i; break; }     // the list of contents hangs at the end
 	if (n < 22 || le(z + e, 4) != 0x06054b50) { free(z); snprintf(err, errlen, "This file is not a zip."); return 1; }

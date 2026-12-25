@@ -8,6 +8,7 @@
 #include "board.h"
 #include "extra.h"
 #include "crt.h"
+#include "inside.h"
 #include "pad.h"
 #include "sound.h"
 #include "ui.h"
@@ -63,24 +64,27 @@ static int ask_rom(const char *why, char *path, size_t n) {
 static int exists(const char *p) { return SDL_GetPathInfo(p, NULL); }
 // The first place that has a good ROM wins; a zip the player pointed out is copied to our own folder. 0 = no game
 static int start_game(const char *arg, const char *base, const char *pref, const char *nv) {
-	const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); char p[6][1200], err[300], why[300] = ""; if (!home) home = "";
+	const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); char p[6][1200], err[300], why[300] = ""; if (inside_rom_n && !arg) return !board_init("", nv, err, sizeof err); if (!home) home = "";
 	snprintf(p[0], sizeof *p, "%s", arg ? arg : ""); snprintf(p[1], sizeof *p, "%sstunrun.zip", pref); snprintf(p[2], sizeof *p, "%sstunrun.zip", base); snprintf(p[3], sizeof *p, "%s../private/stunrun.zip", base); snprintf(p[4], sizeof *p, "%smame/roms/stunrun.zip", home); snprintf(p[5], sizeof *p, "%s.mame/roms/stunrun.zip", home);
 	for (int i = 0; i < 6; i++) if (p[i][0] && exists(p[i])) { if (!board_init(p[i], nv, err, sizeof err)) return 1; if (!why[0]) snprintf(why, sizeof why, "%s", err); }
 	if (!why[0]) snprintf(why, sizeof why, "stunrun.zip was not found.");
 	char f[1024]; while (ask_rom(why, f, sizeof f)) if (!board_init(f, nv, err, sizeof err)) { SDL_PathInfo i; if (pref[0] && SDL_GetPathInfo(f, &i) && i.type == SDL_PATHTYPE_FILE) SDL_CopyFile(f, p[1]); return 1; } else snprintf(why, sizeof why, "%s", err);
 	return 0; }
 int main(int argc, char **argv) {
-	SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, "gamecontrollerdb.txt"); if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+	SDL_SetAppMetadata("S.T.U.N. Runner", "1.0", "stunrunner-pc"); SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, "gamecontrollerdb.txt"); if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
 	char nv[1200]; const char *base = SDL_GetBasePath(); char *pref = SDL_GetPrefPath("", "stunrunner-pc");
 	if (!base) base = ""; if (!pref) pref = "";
 	snprintf(nv, sizeof nv, "%ssettings.nv", pref);
 	SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "opengl", SDL_HINT_DEFAULT);                    // the CRT look needs it; anything else works without that look
 	win = SDL_CreateWindow("S.T.U.N. Runner", 1280, 960, SDL_WINDOW_RESIZABLE); if (win && !(ren = SDL_CreateRenderer(win, NULL))) { SDL_ResetHint(SDL_HINT_RENDER_DRIVER); ren = SDL_CreateRenderer(win, NULL); }
+	{ static const unsigned char icon[] = {
+#embed "icon.png"
+	}; SDL_Surface *s = SDL_LoadPNG_IO(SDL_IOFromConstMem(icon, sizeof icon), true); if (s && win) SDL_SetWindowIcon(win, s); SDL_DestroySurface(s); }
 	if (!ren) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; } crt_init(ren);
 	SDL_SetRenderVSync(ren, 0); SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W * 3, SCREEN_H * 5); SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
 	SDL_Texture *lo = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W, SCREEN_H); SDL_SetTextureScaleMode(lo, SDL_SCALEMODE_LINEAR);
 	set_shape(0); if (!start_game(argc > 1 ? argv[1] : NULL, base, pref, nv)) { SDL_Quit(); return 0; }
-	char pk[1100]; { const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); snprintf(pk, sizeof pk, "%shdpack", pref); if (!exists(pk)) snprintf(pk, sizeof pk, "%shdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%s../private/hdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%smame/hdpack/pack", home ? home : ""); }   // HD pictures: ours, or those of the MAME version
+	char pk[1100]; { const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); snprintf(pk, sizeof pk, "%shdpack", pref); if (inside_pack_n) pk[0] = 0; else { if (!exists(pk)) snprintf(pk, sizeof pk, "%shdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%s../private/hdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%smame/hdpack/pack", home ? home : ""); } }   // HD pictures: ours, or those of the MAME version
 	int hd = 1, nimg = hd_init(pk, 3, 5); fprintf(stderr, "%d HD images\n", nimg);
 	char opt[1200]; snprintf(opt, sizeof opt, "%svideo.txt", pref); { FILE *f = fopen(opt, "r"); if (f) { if (fscanf(f, "%d %d %d", &hd, &hd_2d, &it_on) != 3) hd = hd_2d = it_on = 1; if (fscanf(f, "%d %d", &mute, &volume) != 2 || volume < 0 || volume > 10) mute = 0, volume = 10; if (fscanf(f, "%d", &crt_mode) != 1 || crt_mode < 0 || crt_mode >= CRT_MODES) crt_mode = CRT_FULL; if (fscanf(f, "%d", &wide_on) != 1) wide_on = 1; fclose(f); } else wide_on = 1; } set_shape(1);
 	snprintf(nv, sizeof nv, "%spad.txt", pref); pad_load(nv);

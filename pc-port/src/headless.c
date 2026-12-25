@@ -1,5 +1,5 @@
 // Runs the game without a window, with the same scripted player as the MAME recordings, and saves pictures.
-// usage: headless stunrun.zip-or-its-folder frames [every] [outprefix]     env: ATTRACT=1  LEV=n (force level)  AY=0-255 (course choice)  SEED=n (random player instead)  FREE=1 (free play)  NOCOIN=1 (the player inserts none)  AGAIN=1 (presses start now and then: continues)
+// usage: headless stunrun.zip-or-its-folder ("" = the built-in one) frames [every] [outprefix]     env: ATTRACT=1  LEV=n (force level)  AY=0-255 (course choice)  SEED=n (random player instead)  FREE=1 (free play)  NOCOIN=1 (the player inserts none)  AGAIN=1 (presses start now and then: continues)
 #include "board.h"
 #include "extra.h"
 #include "sound.h"
@@ -12,7 +12,7 @@ void board_fatal(const char *f, ...) { va_list a; va_start(a, f); printf("STOP a
 static void snd(int c) { static int n; if (getenv("SOUND") && n++ < 2000) printf("[f%ld snd %d]\n", board_frames, c); }
 extern unsigned *board_prof; extern long board_div0; void board_poke16(uint32_t, uint32_t); uint32_t board_peek16(uint32_t);
 int main(int c, char **v) {
-	long n = atol(v[2]), every = c > 3 ? atol(v[3]) : 0; char err[300]; if (board_init(v[1], "/dev/null", err, sizeof err)) { printf("%s\n", err); return 2; } board_sound = snd; if (getenv("STOCK")) board_stock_speed(); if (getenv("FREE")) board_free_play(1); if (getenv("WIDESCREEN")) wide_on = 1; if (getenv("IT")) it_on = atoi(getenv("IT")); int hd = !!getenv("HD"); if (hd) printf("%d HD images\n", hd_init("private/hdpack", 3, 5));
+	long n = atol(v[2]), every = c > 3 ? atol(v[3]) : 0; char err[300]; if (board_init(v[1], getenv("NV") ? getenv("NV") : "no-settings-file", err, sizeof err)) { printf("%s\n", err); return 2; } board_sound = snd; if (getenv("STOCK")) board_stock_speed(); if (getenv("FREE")) board_free_play(1); if (getenv("WIDESCREEN")) wide_on = 1; if (getenv("IT")) it_on = atoi(getenv("IT")); int hd = !!getenv("HD"); if (hd) printf("%d HD images\n", hd_init(v[1][0] ? "private/hdpack" : "", 3, 5));
 	long f0 = getenv("F0") ? atol(getenv("F0")) : 0;
 	if (getenv("PCS")) board_prof = calloc(0x80000, 4);   // PCS=1: where does the main CPU spend its time?
 	struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0); int att = !!getenv("ATTRACT"); long j0 = 0;
