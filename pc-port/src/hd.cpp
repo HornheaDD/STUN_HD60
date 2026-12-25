@@ -2,6 +2,7 @@
 // The HD picture: redraws each frame at a higher resolution from the polygons in the display list, with HD backgrounds and
 // smoothed 2D graphics. Taken from the STUN_HD60 MAME patch (harddriv_v.cpp, original driver copyright Aaron Giles).
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -1090,6 +1091,11 @@ int hd_init(const char *dir, int sx, int sy) {
 	if (dir[0])
 	for (const auto &e : std::filesystem::directory_iterator(dir, ec)) { if (e.path().extension() != ".s60bg") continue; uint32_t key; s60hd_bg bg; std::ifstream f(e.path(), std::ios::binary); if (s60_read_bg(f, sx, sy, key, bg)) { H.hd_add_bg(key, std::move(bg)); n++; } }
 	return n; }
+// Pictures made while the game runs (hdbuild.cpp): kept here until nobody draws, then added.
+static std::mutex new_mx; static std::vector<std::pair<uint32_t, s60hd_bg>> fresh; static std::atomic<bool> any_new;
+int hd_have(uint32_t key, uint32_t palkey) { auto f = H.m_hd_bgs.find(key); if (f != H.m_hd_bgs.end()) for (auto &b : f->second) if (b.palkey == palkey) return 1; return 0; }     // only before the first hd_give
+void hd_give(const uint8_t *p, size_t n) { MemBuf m(p, n); std::istream f(&m); uint32_t key; s60hd_bg bg; if (!s60_read_bg(f, H.m_hd_sx, H.m_hd_sy, key, bg)) return; std::lock_guard<std::mutex> l(new_mx); fresh.emplace_back(key, std::move(bg)); any_new = true; }
+static void take_new() { if (!any_new) return; std::lock_guard<std::mutex> l(new_mx); for (auto &b : fresh) H.hd_add_bg(b.first, std::move(b.second)); fresh.clear(); any_new = false; }
 static bool wide;                                  // the frame being drawn has side strips
 // A side view only needs its strip: it is drawn as a picture of just SIDE_N columns (the right one moved to column 0 first).
 enum { SIDE_N = 96, SIDE_X = 512 - SIDE_N }; static_assert(SIDE_N >= WIDE + WIDE_LAP + 3 && SIDE_X % 8 == 0);
@@ -1110,7 +1116,7 @@ static void draw_view(int k) {
 	if (k == 0) for (int y = 0; y < rows; y++) { uint32_t *d = &whole[size_t(y) * W], *c = d + o; { const int lap = wide && y < play ? WIDE_LAP * S : 0; memcpy(c + lap, &v.pic.pix(y, lap), (C - 2 * lap) * 4); } if (y >= play) for (int x = 0; x < o; x++) d[x] = c[C - 2 * T + ((x - o) % T + T) % T], c[C + x] = c[C - 2 * T + x % T]; }
 	else { const int n = o + WIDE_LAP * S; for (int y = 0; y < play; y++) memcpy(&whole[size_t(y) * W + (k == 1 ? 0 : W - n)], &v.pic.pix(y, k == 1 ? 0 : SIDE_N * S - n), n * 4); } }
 static void make_room() { size_t n = size_t(WIDE_W) * H.m_hd_sx * 240 * H.m_hd_sy; if (whole.size() != n) whole.assign(n, 0xff000000), shown_pic = whole; }
-const uint32_t *hd_picture(int *w, int *h) { make_room(); take_frame(); for (int k = 0; k < (wide ? 3 : 1); k++) draw_view(k); *w = full_w(); *h = it_out.h * H.m_hd_sy; return whole.data(); }
+const uint32_t *hd_picture(int *w, int *h) { make_room(); take_new(); take_frame(); for (int k = 0; k < (wide ? 3 : 1); k++) draw_view(k); *w = full_w(); *h = it_out.h * H.m_hd_sy; return whole.data(); }
 // The same, drawn by worker threads while the game goes on: hands over the current frame and returns the previous one (0 = none yet).
 static std::mutex mx; static std::condition_variable cv; static bool job[3], have, quit; static std::thread drawer[3]; static bool busy() { return job[0] || job[1] || job[2]; }
 static void worker(int k) { std::unique_lock<std::mutex> l(mx); for (;;) { cv.wait(l, [k] { return job[k] || quit; }); if (quit) return; l.unlock(); draw_view(k); l.lock(); job[k] = false; cv.notify_all(); } }
@@ -1119,7 +1125,7 @@ static struct Stopper { ~Stopper() { if (!drawer[0].joinable()) return; { std::l
 const uint32_t *hd_picture_async(int *w, int *h) {
 	static bool started; static int pw, ph; make_room(); if (!started) { started = true; for (int k = 0; k < 3; k++) drawer[k] = std::thread(worker, k); }
 	{ std::unique_lock<std::mutex> l(mx); cv.wait(l, [] { return !busy(); }); }
-	bool ok = have; std::swap(whole, shown_pic); *w = pw; *h = ph; have = true; take_frame(); pw = full_w(); ph = it_out.h * H.m_hd_sy;
+	bool ok = have; std::swap(whole, shown_pic); *w = pw; *h = ph; have = true; take_new(); take_frame(); pw = full_w(); ph = it_out.h * H.m_hd_sy;
 	{ std::lock_guard<std::mutex> l(mx); for (int k = 0; k < (wide ? 3 : 1); k++) job[k] = true; } cv.notify_all(); return ok ? shown_pic.data() : 0; }
 void hd_flush(void) { std::unique_lock<std::mutex> l(mx); cv.wait(l, [] { return !busy(); }); have = false; }
 }

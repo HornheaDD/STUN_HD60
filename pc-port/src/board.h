@@ -10,6 +10,7 @@ int board_init(const char *rom, const char *nvfile, char *err, size_t errlen);  
 void board_run_frame(void);                                           // one video frame (1/60 s)
 void board_save(void);
 void board_free_play(int on);                                         // no coins needed; the saved operator settings stay as they are
+const uint8_t *board_main_rom(void);                                  // the main program ROM, 1 MB
 extern Input board_in;
 extern uint32_t board_fb[SCREEN_W * SCREEN_H]; extern int board_fb_h; // XRGB picture of the last frame
 extern void (*board_sound)(int cmd);                                  // sound commands (0-255); -1 = reset

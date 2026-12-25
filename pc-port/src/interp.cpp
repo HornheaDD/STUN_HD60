@@ -169,7 +169,7 @@ u32 block;                                         // 3D block of the list on sc
 void make_models(const Cycle &c, double t, bool plain) { const Job *B = c.B && c.B->done ? c.B.get() : 0; if (!c.A || !c.A->done || !block || (t > 0 && !B)) return; if (!plain) morph_apply(*c.A, B, t); else if (morph_on) for (auto &o : orig) simrom[o.first] = o.second; }
 // pass 0 = the arcade's view; 1 / 2 = the view WIDE pixels further left / right, without the texts and the dashboard. The three may run at the same time.
 bool make(const Cycle &c, double t, Pic &out, bool plain, int pass = 0) {
-	static Dsp ds[3]; static Gsp gs[3]; Dsp &d = ds[pass]; Gsp &g = gs[pass]; const int shift = pass == 1 ? WIDE : pass == 2 ? -WIDE : 0; const Job *B = c.B && c.B->done ? c.B.get() : 0; if (!c.A || !c.A->done || !block || (t > 0 && !B)) return false;
+	struct alignas(128) Own { alignas(128) Dsp d; alignas(128) Gsp g; }; static Own own[3]; Dsp &d = own[pass].d; Gsp &g = own[pass].g;   /* each on its own cache lines: they run at the same time */ const int shift = pass == 1 ? WIDE : pass == 2 ? -WIDE : 0; const Job *B = c.B && c.B->done ? c.B.get() : 0; if (!c.A || !c.A->done || !block || (t > 0 && !B)) return false;
 	memcpy(&d, c.A->pre.get(), sizeof d); Extra e{ lerp(*c.A, B, t), 1, false };
 	for (auto &w : e.seg[0]) d.dm[w.a & 0x1fff] = w.v; d.dm[0x1fff] = 0; d.shift = shift; d.sim = simrom.data(); d.on_reg = 0; d.on_more = more; d.user = &e; dsp_run_job(&d);
 	u32 n = d.out[0]; if (e.bad || n == 0 || n > 0x1ffe || d.out[n] != 0xffff) return false;

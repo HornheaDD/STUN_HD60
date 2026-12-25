@@ -12,7 +12,7 @@ print(len(f), "HD pictures inside")
 P
 one() { t=$1; f=$2; o=build/o-$t/$(basename ${f%.*}).o; new=$(ls -t $o $f src/*.h build/inside/* 2>/dev/null | head -1); [ "$new" = $o ] && return 0; case $t in win) C=x86_64-w64-mingw32-gcc; X=x86_64-w64-mingw32-g++;; lin) C=gcc; X=g++;; esac; o=build/o-$t/$(basename ${f%.*}).o
 	case $f in *.cpp) exec $X -std=gnu++20 -O3 -w -Isrc -Ibuild/deps/$t/include -c $f -o $o;; *) exec $C -O2 -w -DINSIDE --embed-dir=build/inside -Isrc -Ibuild/deps/$t/include -c $f -o $o;; esac; }; export -f one
-for t in win lin; do for f in src/gen/{game*,snd_gen,gsp_gen,dsp_gen}.c src/{board,rom,inside,gsp,headless,main,pad,crt,ui}.c src/{hd,interp,sound}.cpp src/ymfm/ymfm_opm.cpp; do echo $t $f; done; done | xargs -P $(nproc) -L1 bash -c 'one $0 $1'
+for t in win lin; do for f in src/gen/{game*,snd_gen,gsp_gen,dsp_gen}.c src/{board,rom,inside,gsp,headless,main,pad,crt,ui}.c src/{hd,hdbuild,interp,sound}.cpp src/ymfm/ymfm_opm.cpp; do echo $t $f; done; done | xargs -P $(nproc) -L1 bash -c 'one $0 $1'
 objs() { ls build/o-$1/*.o $D/$1/z/*.o | grep -v "/$2.o\|old_linux"; }
 x86_64-w64-mingw32-windres package/app.rc -o build/o-win.res.o
 WL="-static $D/win/lib/libSDL3.a -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8"

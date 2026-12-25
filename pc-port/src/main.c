@@ -12,6 +12,7 @@
 #include "pad.h"
 #include "sound.h"
 #include "ui.h"
+#include "hdbuild.h"
 static SDL_Window *win; static SDL_Renderer *ren;
 void board_fatal(const char *f, ...) { char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); fprintf(stderr, "%s (frame %ld)\n", b, board_frames); SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "S.T.U.N. Runner", b, win); exit(3); }
 static SDL_AudioStream *au; int mute, volume = 10; static double fill = 2400; static long gaps; static int low = 1 << 30, calls;
@@ -62,14 +63,33 @@ static int ask_rom(const char *why, char *path, size_t n) {
 		ui_text(UI_SMALL, 640, 578, UI_MID, soft, "It is copied to the game's own folder, so this happens only once."); ui_text(UI_SMALL, 640, 640, UI_MID, soft, "Esc: quit"); SDL_RenderPresent(ren);
 		const char *lim = SDL_getenv("ASKFRAMES"); static int k; if (lim && ++k >= SDL_atoi(lim)) return 0; SDL_Delay(16); } }
 static int exists(const char *p) { return SDL_GetPathInfo(p, NULL); }
-// The first place that has a good ROM wins; a zip the player pointed out is copied to our own folder. 0 = no game
+// ---- where it may be: next to the game, the usual folders for downloads, and where MAME keeps ROMs. The first good one wins and is copied to our own folder.
+typedef struct { const char *own, *nv; char why[300]; int ok; } Search;
+static void keep_rom(const char *own, const char *f) { char to[1300]; if (!own[0]) return; snprintf(to, sizeof to, "%sstunrun.zip", own); if (SDL_strcmp(to, f)) SDL_CopyFile(f, to); }
+static void try_rom(Search *s, const char *f) { char err[300]; SDL_PathInfo i; if (s->ok || !SDL_GetPathInfo(f, &i) || i.type != SDL_PATHTYPE_FILE) return; if (!board_init(f, s->nv, err, sizeof err)) { s->ok = 1; fprintf(stderr, "ROM: %s\n", f); keep_rom(s->own, f); } else if (!s->why[0]) SDL_strlcpy(s->why, err, sizeof s->why); }
+static void try_dir(Search *s, const char *a, const char *b) {                     // stunrun.zip, also "stunrun (1).zip" and the like
+	if (s->ok || !a || !a[0]) return; char d[1100], f[1500]; snprintf(d, sizeof d, "%s%s", a, b); size_t l = strlen(d); if (l && (d[l - 1] == '/' || d[l - 1] == '\\')) d[l - 1] = 0; if (!exists(d)) return;
+	snprintf(f, sizeof f, "%s/stunrun.zip", d); try_rom(s, f); if (s->ok) return; int n = 0; char **g = SDL_GlobDirectory(d, "stunrun*.zip", SDL_GLOB_CASEINSENSITIVE, &n); for (int i = 0; g && i < n; i++) { snprintf(f, sizeof f, "%s/%s", d, g[i]); try_rom(s, f); } SDL_free(g); }
 static int start_game(const char *arg, const char *base, const char *pref, const char *nv) {
-	const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); char p[6][1200], err[300], why[300] = ""; if (inside_rom_n && !arg) return !board_init("", nv, err, sizeof err); if (!home) home = "";
-	snprintf(p[0], sizeof *p, "%s", arg ? arg : ""); snprintf(p[1], sizeof *p, "%sstunrun.zip", pref); snprintf(p[2], sizeof *p, "%sstunrun.zip", base); snprintf(p[3], sizeof *p, "%s../private/stunrun.zip", base); snprintf(p[4], sizeof *p, "%smame/roms/stunrun.zip", home); snprintf(p[5], sizeof *p, "%s.mame/roms/stunrun.zip", home);
-	for (int i = 0; i < 6; i++) if (p[i][0] && exists(p[i])) { if (!board_init(p[i], nv, err, sizeof err)) return 1; if (!why[0]) snprintf(why, sizeof why, "%s", err); }
-	if (!why[0]) snprintf(why, sizeof why, "stunrun.zip was not found.");
-	char f[1024]; while (ask_rom(why, f, sizeof f)) if (!board_init(f, nv, err, sizeof err)) { SDL_PathInfo i; if (pref[0] && SDL_GetPathInfo(f, &i) && i.type == SDL_PATHTYPE_FILE) SDL_CopyFile(f, p[1]); return 1; } else snprintf(why, sizeof why, "%s", err);
+	char err[300]; Search s = { pref, nv, "", 0 }; const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); if (inside_rom_n && !arg) return !board_init("", nv, err, sizeof err);
+	if (arg) { if (!board_init(arg, nv, err, sizeof err)) return 1; SDL_strlcpy(s.why, err, sizeof s.why); }
+	{ char f[1300]; snprintf(f, sizeof f, "%sstunrun.zip", pref); if (pref[0]) try_rom(&s, f); }
+	const char *image = SDL_getenv("APPIMAGE"); if (image) { char d[1100]; SDL_strlcpy(d, image, sizeof d); char *e = SDL_strrchr(d, '/'); if (e) { e[1] = 0; try_dir(&s, d, ""); try_dir(&s, d, "roms"); } }
+	static const char *const near_us[] = { "", "roms", "data/roms", "../private" }; for (int i = 0; i < 4; i++) try_dir(&s, base, near_us[i]);
+	char *here = SDL_GetCurrentDirectory(); try_dir(&s, here, ""); SDL_free(here);
+	static const SDL_Folder user[] = { SDL_FOLDER_DOWNLOADS, SDL_FOLDER_DESKTOP, SDL_FOLDER_DOCUMENTS }; for (int i = 0; i < 3; i++) { try_dir(&s, SDL_GetUserFolder(user[i]), ""); try_dir(&s, SDL_GetUserFolder(user[i]), "roms"); try_dir(&s, SDL_GetUserFolder(user[i]), "mame/roms"); }
+	static const char *const in_home[] = { "", "Downloads", "Desktop", "roms", "ROMs", "mame/roms", "mame", ".mame/roms", "Games/mame/roms", "Emulation/roms/arcade", "Emulation/roms/mame", ".local/share/stun60-hd/roms", ".local/share/stun60/roms" }; for (size_t i = 0; i < SDL_arraysize(in_home); i++) try_dir(&s, home, in_home[i]);
+#ifdef _WIN32
+	static const char *const sys[] = { "C:/mame/roms", "C:/mame", "D:/mame/roms", "C:/Games/mame/roms", "C:/Program Files/mame/roms", "C:/roms", "C:/Emulation/roms/arcade" };
+#else
+	static const char *const sys[] = { "/usr/share/mame/roms", "/usr/share/games/mame/roms", "/usr/local/share/games/mame/roms", "/usr/local/share/mame/roms", "/var/lib/mame/roms" };
+#endif
+	for (size_t i = 0; i < SDL_arraysize(sys); i++) try_dir(&s, sys[i], ""); if (s.ok) return 1;
+	if (!s.why[0]) snprintf(s.why, sizeof s.why, "stunrun.zip was not found.");
+	char f[1024]; while (ask_rom(s.why, f, sizeof f)) if (!board_init(f, nv, err, sizeof err)) { SDL_PathInfo i; if (SDL_GetPathInfo(f, &i) && i.type == SDL_PATHTYPE_FILE) keep_rom(pref, f); return 1; } else SDL_strlcpy(s.why, err, sizeof s.why);
 	return 0; }
+// Shown in a corner while the HD pictures are being made (first start)
+static void draw_note(void) { int d, t; if (!hdbuild_status(&d, &t) || menu_open || !ui_begin(ren, 0)) return; char b[100]; snprintf(b, sizeof b, "Making the HD pictures: %d of %d (only once)", d, t); float w = ui_width(UI_SMALL, b) + 36; ui_box(14, 12, w, 34, 12, RGBA(13, 13, 34, 200), RGBA(13, 13, 34, 200), false); ui_text(UI_SMALL, 14 + w / 2, 29, UI_MID, RGBA(200, 204, 230, 255), b); }
 int main(int argc, char **argv) {
 	SDL_SetAppMetadata("S.T.U.N. Runner", "1.0", "stunrunner-pc"); SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, "gamecontrollerdb.txt"); if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
 	char nv[1200]; const char *base = SDL_GetBasePath(); char *pref = SDL_GetPrefPath("", "stunrunner-pc");
@@ -84,8 +104,8 @@ int main(int argc, char **argv) {
 	SDL_SetRenderVSync(ren, 0); SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W * 3, SCREEN_H * 5); SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
 	SDL_Texture *lo = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W, SCREEN_H); SDL_SetTextureScaleMode(lo, SDL_SCALEMODE_LINEAR);
 	set_shape(0); if (!start_game(argc > 1 ? argv[1] : NULL, base, pref, nv)) { SDL_Quit(); return 0; }
-	char pk[1100]; { const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); snprintf(pk, sizeof pk, "%shdpack", pref); if (inside_pack_n) pk[0] = 0; else { if (!exists(pk)) snprintf(pk, sizeof pk, "%shdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%s../private/hdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%smame/hdpack/pack", home ? home : ""); } }   // HD pictures: ours, or those of the MAME version
-	int hd = 1, nimg = hd_init(pk, 3, 5); fprintf(stderr, "%d HD images\n", nimg);
+	char pk[1100]; { const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME); snprintf(pk, sizeof pk, "%shdpack", pref); if (inside_pack_n) pk[0] = 0; else { if (!exists(pk)) snprintf(pk, sizeof pk, "%shdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%s../private/hdpack", base); if (!exists(pk)) snprintf(pk, sizeof pk, "%smame/hdpack/pack", home ? home : ""); if (!exists(pk)) snprintf(pk, sizeof pk, "%s.local/share/stun60-hd/hdpack", home ? home : ""); } }   // HD pictures: ours, or those of the MAME version
+	int hd = 1, nimg = hd_init(pk, 3, 5); fprintf(stderr, "%d HD images\n", nimg); hdbuild_start(board_main_rom(), pref);
 	char opt[1200]; snprintf(opt, sizeof opt, "%svideo.txt", pref); { FILE *f = fopen(opt, "r"); if (f) { if (fscanf(f, "%d %d %d", &hd, &hd_2d, &it_on) != 3) hd = hd_2d = it_on = 1; if (fscanf(f, "%d %d", &mute, &volume) != 2 || volume < 0 || volume > 10) mute = 0, volume = 10; if (fscanf(f, "%d", &crt_mode) != 1 || crt_mode < 0 || crt_mode >= CRT_MODES) crt_mode = CRT_FULL; if (fscanf(f, "%d", &wide_on) != 1) wide_on = 1; fclose(f); } else wide_on = 1; } set_shape(1);
 	snprintf(nv, sizeof nv, "%spad.txt", pref); pad_load(nv);
 	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512"); if (SDL_InitSubSystem(SDL_INIT_AUDIO)) { SDL_AudioSpec as = { SDL_AUDIO_F32, 1, SND_RATE }; au = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &as, NULL, NULL); if (au) SDL_ResumeAudioStreamDevice(au); }
@@ -105,9 +125,9 @@ int main(int argc, char **argv) {
 		long bf = board_frames; Uint64 w0 = SDL_GetTicksNS(); read_input(); if (!menu_open) { board_run_frame(); sound(); n++; }
 		int pw, ph; const uint32_t *pic = hd ? hd_picture_async(&pw, &ph) : 0; if (!hd) hd_flush(); int lores = !pic; if (lores) pic = lo_picture(&pw, &ph); SDL_Texture *t = lores ? lo : tex; Uint64 w1 = SDL_GetTicksNS() - w0; work += w1; if (n > 60 && w1 > worst) worst = w1;
 		SDL_FRect src = { 0, 0, (float)pw, (float)ph }; SDL_Rect up = { 0, 0, pw, ph }; SDL_UpdateTexture(t, &up, pic, pw * 4); SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren); float pic_w = pw * (hd && !lores ? 1 : 3) > 1536 ? area_w() : 1280; SDL_FRect at = { (area_w() - pic_w) / 2, 0, pic_w, 960 }, dst; bool okr = SDL_GetRenderLogicalPresentationRect(ren, &dst); { float k = dst.w / area_w(); dst.x += at.x * k; dst.w = at.w * k; }
-		if (!okr || !crt_draw(ren, t, pic, pw, ph, lores ? ph : ph / 5, dst)) SDL_RenderTexture(ren, t, &src, &at); menu_draw(ren, (area_w() - 1280) / 2); SDL_RenderPresent(ren);
+		if (!okr || !crt_draw(ren, t, pic, pw, ph, lores ? ph : ph / 5, dst)) SDL_RenderTexture(ren, t, &src, &at); menu_draw(ren, (area_w() - 1280) / 2); draw_note(); SDL_RenderPresent(ren);
 		next += F * (board_frames - bf > 1 ? board_frames - bf : 1); Uint64 now = SDL_GetTicksNS(); if (now < next) SDL_DelayPrecise(next - now); else if (now > next + 100000000) { next = now; late++; } else if (now > next + 2000000) late++;
 		if (limit && n >= limit) run = 0; }
 	double s = (SDL_GetTicksNS() - t0) * 1e-9; if (limit) printf("%ld frames in %.2f s = %.2f fps, %ld late, work per picture %.1f ms (worst %.1f)\n", n, s, n / s, late, work / 1e6 / n, worst / 1e6), printf("sound: %.0f ms waiting on average, never less than %.0f, ran dry %ld times (the first one is the start), %lu commands lost\n", fill / 48, low / 48.0, gaps, snd_lost);
 	{ FILE *f = fopen(opt, "w"); if (f) { fprintf(f, "%d %d %d\n%d %d\n%d\n%d\n", hd, hd_2d, it_on, mute, volume, crt_mode, wide_on); fclose(f); } }
-	pad_save(); board_save(); SDL_Quit(); return 0; }
+	hdbuild_stop(); pad_save(); board_save(); SDL_Quit(); return 0; }

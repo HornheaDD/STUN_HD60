@@ -17,7 +17,7 @@ static int irq_timer, irq_gsp, irq_adsp, adsp_halt, adsp_br, adsp_reset, adsp_bu
 static s64 adsp_irq_at, dsp_base; static u8 nv[0x1000]; static char nvpath[1024]; static u16 adc_ctl; static u8 adc_val; static int gsp_deferred;
 Input board_in = { 0, 128, 128 }; uint32_t board_fb[SCREEN_W * SCREEN_H]; int board_fb_h = 228; void (*board_sound)(int); long board_frames, board_draws, board_jobs;
 u32 gsp_mem_r(Gsp *, u32); void gsp_mem_w(Gsp *, u32, u32); extern const u32 gsp_code_n, gsp_code[];
-static void step(void); unsigned *board_prof; void (*board_boot)(int); u32 board_program(int which, u32 i) { return which ? D.pm[i] : gsp_mem_r(&G, 0xffc00000u + 16 * i); }   // for boot_dump.c
+static void step(void); unsigned *board_prof; void (*board_boot)(int); int (*board_translate)(const u8 *, const u8 *, char *, size_t); u32 board_program(int which, u32 i) { return which ? D.pm[i] : gsp_mem_r(&G, 0xffc00000u + 16 * i); }   // for boot_dump.c
  uint32_t board_peek16(uint32_t a);
 static s32 taken_cyc; // The two graphics chips run faster than on the original board, so the game never slows down. The main CPU must keep its speed: when it
 // is faster, the game sometimes writes into a display list the drawing chip has not read yet (0269xx text) and locks up.
@@ -163,8 +163,9 @@ static void step(void) {
 void board_run_frame(void) { snd_coin = board_in.buttons & IN_COIN; while (!frame_flag) step(); frame_flag = 0; }
 
 static int load(const char *dir, const char *n, void *p, size_t len) { char b[1200]; snprintf(b, sizeof b, "%s/%s", dir, n); FILE *f = fopen(b, "rb"); if (!f) return 1; size_t k = fread(p, 1, len, f); fclose(f); return k != len; }
+const uint8_t *board_main_rom(void) { return m68_rom; }
 int board_init(const char *rom, const char *nvfile, char *err, size_t errlen) {
-	static Rom r; if (rom_load(rom, &r, err, errlen)) return 1; memcpy(m68_rom, r.main, sizeof m68_rom); memcpy(sim, r.sim, sizeof sim); static u8 snd[0x10000], oki[0x40000]; memcpy(snd, r.snd, sizeof snd); memcpy(oki, r.oki, sizeof oki);
+	static Rom r; if (rom_load(rom, &r, err, errlen)) return 1; if (board_translate && board_translate(r.main, r.snd, err, errlen)) return 1; memcpy(m68_rom, r.main, sizeof m68_rom); memcpy(sim, r.sim, sizeof sim); static u8 snd[0x10000], oki[0x40000]; memcpy(snd, r.snd, sizeof snd); memcpy(oki, r.oki, sizeof oki);
 	C.quick = 1;                                   // our graphics chips are faster than the arcade's, see m68.h
 	snprintf(nvpath, sizeof nvpath, "%s", nvfile); FILE *f = fopen(nvpath, "rb"); if (!f || fread(nv, 1, sizeof nv, f) != sizeof nv) load(rom, "nvram.bin", nv, sizeof nv); if (f) fclose(f);
 	snd_init(snd, oki); D.sim = sim; D.sim_len = 0x30000; D.on_reg = dsp_reg; D.on_more = dsp_more; adsp_halt = 1;

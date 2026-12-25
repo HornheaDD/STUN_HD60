@@ -112,3 +112,13 @@ Title line "Recompilation by HornHeaDD 2026" (2026-12-24): text in board_init (a
 
 Pause menu look (2026-12-24): src/ui.c/.h = smooth text (stb_truetype, painted at the real screen size) and rounded shapes; layout in menu_draw (pad.c). Font Chakra Petch (OFL, src/fonts/OFL.txt must ship
 with the game), built in with #embed (needs gcc 15+). Row order matters to test_pad.c.
+
+## Public version (tools/build_public.sh)
+- `src/translate.cpp` = the four Python translators in C++ (`tools/test_translate.sh`: all files byte-identical). `src/jit.cpp` replaces `src/gen`: translates at every start and compiles in memory with TinyCC.
+  Game and sound at `board_init` (hook `board_translate`), the drawing and 3D programs when the game has unpacked them (hook `board_boot`; the 3D program is checked by a hash before every job).
+- The helpers of the chip headers are compiled ahead with gcc -O2 (`tools/split_rt.py` makes `build/jit/`); the translated code only calls them. TinyCC alone: 2.1x real time on the heavy test, with helpers about 4x, gcc build 6.5x.
+- `tools/tcc/patch.py`: compiled code goes into a block within 2 GB of the program and calls it directly. `tools/tcc/build.sh` builds libtcc for both systems. On Windows it needs `__chkstk` from TinyCC's own `chkstk.S`.
+- In-between views run at the same time: their `Dsp`/`Gsp` copies must not share cache lines (interp.cpp, `Own`), that alone cost a third of the speed.
+- `src/old_linux.c`: `_dl_find_object` must really answer; "not found" makes every C++ exception abort (gcc's unwinder has no second way).
+- `src/hdbuild.cpp` = the HD picture builder of the MAME patch; Real-ESRGAN and its models are packed into the program (`build/tools-*/tools.bin`), unpacked to the settings folder and removed when all 35 are done. Output is byte-identical to the MAME version's pack.
+- Tests: `tools/test_public.sh` (pictures of Linux, Ubuntu 20.04 and Wine builds against the gcc build), `P=build/p-lin tools/test_rom.sh`, `P=build/p-lin tools/test_pad.sh`. Env: `JITLOG=1`, `HDLOG=1`.

@@ -1,5 +1,6 @@
 // The parts that go beyond the arcade: in-between frames (interp.cpp) and the HD picture (hd.cpp).
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 struct Gsp; struct Dsp;
 #ifdef __cplusplus
@@ -21,6 +22,7 @@ void board_palette(uint32_t *rgb2048); extern uint16_t board_pens[];
 extern int wide_on; extern long it_wide, it_nowide;   // pictures with side strips; pictures where they could not be made
 extern int it_on, hd_2d; extern long it_made, it_missed, it_checked, it_wrong;
 int hd_init(const char *packdir, int sx, int sy);            // number of HD images loaded
+int hd_have(uint32_t key, uint32_t palkey); void hd_give(const uint8_t *file, size_t n);   // for hdbuild.cpp: is this image loaded; a new one (a pack file in memory), from any thread
 const uint32_t *hd_picture(int *w, int *h);                   // the current frame redrawn at SX x SY the resolution (XRGB)
 const uint32_t *hd_picture_async(int *w, int *h); void hd_flush(void);   // drawn by a worker thread, one frame later
 const uint32_t *lo_picture(int *w, int *h);                   // the current frame at the arcade's resolution
