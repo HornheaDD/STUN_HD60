@@ -1,6 +1,6 @@
 # S.T.U.N. Runner HD60
 
-**New: a PC version that runs without MAME**, one file for Windows or Linux, just double-click it: [download](https://github.com/HornheaDD/STUN_HD60/releases/tag/pc-v1.0), [about it](pc-port/README.md). The rest of this page is about the MAME version.
+**New: a PC version that runs without MAME**, one file for Windows or Linux, just double-click it: [download](https://github.com/HornheaDD/stunrunner_PC/releases/latest), [about it](https://github.com/HornheaDD/stunrunner_PC). The rest of this page is about the MAME version.
 
 Atari's **S.T.U.N. Runner** (1989 arcade) at a real **60 frames per second** and the correct game speed, with the 3D scene
 **redrawn in high resolution** (1536x1200), running in a lightly patched MAME 0.285 plus a Lua script.

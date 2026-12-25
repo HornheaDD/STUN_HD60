@@ -1,9 +1,0 @@
-# ROM data, recordings of the arcade and pictures made from the ROM: never commit
-private/
-*.bin
-*.zip
-hdpack/
-# the arcade's programs translated to C: made from the player's own ROM by tools/build_port.sh, never commit
-src/gen/
-build/
-__pycache__/
